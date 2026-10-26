@@ -49,7 +49,3 @@ Below is a minimal `flake.nix` for you to get started:
   };
 }
 ```
-
-The generated `configuration.nix` already sets `wsl.enable = true` and
-`system.stateVersion`, so the flake doesn't need to set them again. If you wrote
-your own `configuration.nix` instead, make sure it sets both.
