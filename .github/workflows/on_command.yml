@@ -25,7 +25,7 @@ jobs:
 
       - name: Log actor permissions
         run: |
-          echo Actor has permission: ${{ steps.check-permissions.outputs.permitted && ' true' || 'false' }}
+          echo Actor has permission: ${{ steps.check-permissions.outputs.permitted == 'true' && ' true' || 'false' }}
           echo Actor is bot user:    ${{ github.actor == 'nixos-wsl-bot' && ' true' || 'false' }}
 
       - name: Post error message if not permitted
@@ -37,15 +37,19 @@ jobs:
             You do not have permission to run this command @${{ github.actor }}.
 
       - name: Stop if not permitted
-        if: ${{ !steps.check-permissions.outputs.permitted && github.actor != 'nixos-wsl-bot' }}
+        if: ${{ steps.check-permissions.outputs.permitted != 'true' && github.actor != 'nixos-wsl-bot' }}
         run: |
           exit 1
 
       - name: Parse command
         id: command
-        if: steps.check-permissions.outputs.permitted || github.actor == 'nixos-wsl-bot'
+        if: steps.check-permissions.outputs.permitted == 'true' || github.actor == 'nixos-wsl-bot'
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
         run: |
-          echo ${{ github.event.comment.body }} | sed -nE 's|^/([a-z0-9\-]+)|command=\1|p' >> $GITHUB_OUTPUT
+          if [[ "$COMMENT_BODY" =~ ^/([a-z0-9-]+)$ ]]; then
+            echo "command=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          fi
 
   trigger-on-push:
     name: Trigger Push Workflow 🚀
@@ -65,13 +69,15 @@ jobs:
 
       - name: Dispatch workflow
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PR_BRANCH: ${{ steps.branch.outputs.branch }}
         with:
           script: |
             github.rest.actions.createWorkflowDispatch({
               owner: context.repo.owner,
               repo: context.repo.repo,
               workflow_id: 'on_push.yml',
-              ref: '${{ steps.branch.outputs.branch }}',
+              ref: process.env.PR_BRANCH,
               inputs: {
                 pr_number: '${{ github.event.issue.number }}',
                 post_result: 'true'
