@@ -9,17 +9,19 @@ runs:
     - name: Generate Version 🏷️
       id: version
       shell: pwsh
+      env:
+        REF_NAME: ${{ github.ref_name }}
       run: |
         if ('${{ github.event_name }}' -eq 'pull_request') {
           $version = 'pr-${{ github.event.pull_request.number }}'
           $is_numeric = ''
-        } elseif ('${{ github.ref_name }}' -like 'release-*') {
+        } elseif ($env:REF_NAME -like 'release-*') {
           $latest_tag = git describe --tags --abbrev=0
           $commit_count = git rev-list --use-bitmap-index --count "$(git rev-list --tags --no-walk --max-count=1)..HEAD"
           $version = "$($latest_tag -replace '(.+)\.(.+)\.(.+)\..+', '$1.$2.$3').${commit_count}"
           $is_numeric = 1
         } else {
-          $version = '${{ github.ref_name }}'
+          $version = $env:REF_NAME
           $is_numeric = ''
         }
         "version=$version" | Tee-Object -FilePath $env:GITHUB_OUTPUT -Append
