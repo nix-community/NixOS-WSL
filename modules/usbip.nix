@@ -13,6 +13,81 @@ let
     ];
   };
 
+  attachByVidPidScript = pkgs.writeShellApplication {
+    name = "usbip-attach-by-vidpid";
+    runtimeInputs = [
+      pkgs.iproute2
+      pkgs.linuxPackages.usbip
+      pkgs.coreutils
+      pkgs.gawk
+      pkgs.gnugrep
+    ];
+    text = ''
+      vidpid="$1"
+      ip="${cfg.snippetIpAddress}"
+      state=""
+
+      log() {
+        echo "usbip-attach-by-vidpid: $*"
+      }
+
+      # Log only when the state changes, to keep the journal quiet while polling.
+      set_state() {
+        if [[ "$state" != "$1" ]]; then
+          state="$1"
+          log "$2"
+        fi
+      }
+
+      # Returns 0 if a device with the VID:PID is attached on any vhci port.
+      # The output is captured first, since grep -q exiting early would make
+      # usbip fail with SIGPIPE under pipefail.
+      is_attached() {
+        local out
+        out=$(usbip port 2>/dev/null) || return 1
+        grep -qiF -- "($vidpid)" <<< "$out"
+      }
+
+      # Prints the current busid of the VID:PID on the remote host, or nothing
+      # if it is not listed (not shared, host unreachable or already attached).
+      find_busid() {
+        local out
+        out=$(usbip list -r "$ip" 2>/dev/null) || return 0
+        awk -v v="($vidpid)" 'index(tolower($0), tolower(v)) { gsub(/:$/, "", $1); print $1; exit }' <<< "$out"
+      }
+
+      log "monitoring $vidpid on $ip"
+
+      while true; do
+        if is_attached; then
+          set_state attached "$vidpid is attached"
+          sleep 5
+          continue
+        fi
+
+        if [[ "$state" == attached ]]; then
+          set_state detached "$vidpid detached from $ip"
+        fi
+
+        busid=$(find_busid)
+        if [[ -z "$busid" ]]; then
+          set_state missing "$vidpid not found on $ip, waiting for it to appear"
+          sleep 3
+          continue
+        fi
+
+        log "attaching $vidpid (busid $busid) from $ip"
+        if usbip attach --remote="$ip" --busid="$busid"; then
+          # Give the kernel time to enumerate the device before checking again.
+          sleep 2
+        else
+          set_state failed "attach of $vidpid failed, retrying"
+          sleep 3
+        fi
+      done
+    '';
+  };
+
   cfg = config.wsl.usbip;
 in
 {
@@ -24,6 +99,18 @@ in
       default = [ ];
       example = [ "4-1" ];
       description = "Auto attach devices with provided Bus IDs.";
+    };
+
+    autoAttachByVidPid = lib.mkOption {
+      type = with lib.types; listOf (strMatching "[0-9a-fA-F]{4}:[0-9a-fA-F]{4}");
+      default = [ ];
+      example = [ "1050:0407" ];
+      description = ''
+        Auto attach devices with provided VID:PID pairs.
+        Unlike `autoAttach`, which uses Bus IDs that change whenever a device is
+        replugged, the VID:PID is stable. The device must still be shared with
+        `usbipd attach` / `usbipd bind` on the Windows host.
+      '';
     };
 
     snippetIpAddress = lib.mkOption {
@@ -76,7 +163,20 @@ in
         '';
       };
 
-      targets.multi-user.wants = map (busid: "usbip-auto-attach@${busid}.service") cfg.autoAttach;
+      services."usbip-auto-attach-vidpid@" = {
+        description = "Auto attach device having VID:PID %i with usbip";
+        after = [ "network.target" ];
+
+        serviceConfig = {
+          ExecStart = "${attachByVidPidScript}/bin/usbip-attach-by-vidpid %i";
+          Restart = "on-failure";
+          RestartSec = "3s";
+        };
+      };
+
+      targets.multi-user.wants =
+        map (busid: "usbip-auto-attach@${busid}.service") cfg.autoAttach
+        ++ map (vidpid: "usbip-auto-attach-vidpid@${vidpid}.service") cfg.autoAttachByVidPid;
     };
   };
 }
