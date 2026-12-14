@@ -25,6 +25,7 @@ with lib; {
           boot.systemd = true;
         };
         extraBin = [
+          { src = "${config.systemd.package}/bin/systemctl"; }
           { src = "${pkgs.shadow}/bin/login"; }
         ];
       };
