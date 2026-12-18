@@ -15,7 +15,7 @@ systemd-journal-logger = "2.1.1"
 # pinned to prevent running over Rust 1.69
 clap = { version = "<4.7", features = ["derive"] }
 clap_lex = "<1.1.3"
-anstyle = "<1.0.15"
+anstyle = "<1.0.16"
 anstyle-parse = "<1.0.1"
 
 [[bin]]
