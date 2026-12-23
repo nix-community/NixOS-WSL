@@ -5,30 +5,6 @@ with builtins; with lib;
 let
   cfg = config.wsl;
 
-  defaultLinks = [
-    "/usr/lib/wsl/lib/libcudadebugger.so.1"
-    "/usr/lib/wsl/lib/libcuda.so"
-    "/usr/lib/wsl/lib/libcuda.so.1"
-    "/usr/lib/wsl/lib/libcuda.so.1.1"
-    "/usr/lib/wsl/lib/libd3d12core.so"
-    "/usr/lib/wsl/lib/libd3d12.so"
-    "/usr/lib/wsl/lib/libdxcore.so"
-    "/usr/lib/wsl/lib/libnvcuvid.so"
-    "/usr/lib/wsl/lib/libnvcuvid.so.1"
-    "/usr/lib/wsl/lib/libnvdxdlkernels.so"
-    "/usr/lib/wsl/lib/libnvidia-encode.so"
-    "/usr/lib/wsl/lib/libnvidia-encode.so.1"
-    "/usr/lib/wsl/lib/libnvidia-gpucomp.so"
-    "/usr/lib/wsl/lib/libnvidia-ml.so.1"
-    "/usr/lib/wsl/lib/libnvidia-ngx.so.1"
-    "/usr/lib/wsl/lib/libnvidia-opticalflow.so"
-    "/usr/lib/wsl/lib/libnvidia-opticalflow.so.1"
-    "/usr/lib/wsl/lib/libnvoptix.so.1"
-    "/usr/lib/wsl/lib/libnvwgf2umx.so"
-    "/usr/lib/wsl/lib/nvidia-ngx-updater"
-    "/usr/lib/wsl/lib/nvidia-smi"
-  ];
-
   mkWslLib = extraLinks:
     assert cfg.useWindowsDriver;
     pkgs.runCommand "wsl-lib" { } ''
@@ -42,20 +18,6 @@ in
 {
   options.wsl = with types; {
     enable = mkEnableOption "support for running NixOS as a WSL distribution";
-    useWindowsDriver = mkEnableOption "OpenGL driver from the Windows host";
-
-    wslLibExtraLinks = mkOption {
-      type = listOf str;
-      default = [ ];
-      description = "Additional /usr/lib/wsl/lib/ paths to symlink into wsl-lib";
-    };
-
-    wslLib = mkOption {
-      type = package;
-      default = mkWslLib cfg.wslLibExtraLinks;
-      defaultText = literalExpression "mkWslLib config.wsl.wslLibExtraLinks";
-      description = "WSL GPU driver library package with symlinks to Windows host drivers";
-    };
 
     binShPkg = mkOption {
       type = package;
@@ -122,12 +84,6 @@ in
 
     # WSL does not support virtual consoles
     console.enable = false;
-
-    hardware.graphics = {
-      enable = true; # Enable GPU acceleration
-
-      extraPackages = mkIf cfg.useWindowsDriver [ cfg.wslLib ];
-    };
 
     environment = {
       # Only set the options if the files are managed by WSL

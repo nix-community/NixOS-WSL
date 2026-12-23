@@ -2,6 +2,7 @@
   imports = [
     ./build-tarball.nix
     ./docker-desktop.nix
+    ./gpu-driver.nix
     ./interop.nix
     ./recovery.nix
     ./ssh-agent.nix
