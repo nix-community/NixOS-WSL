@@ -166,8 +166,9 @@ in
       };
     };
 
-    # dhcp is handled by windows
+    # dhcp and firewall are handled by windows
     networking.dhcpcd.enable = false;
+    networking.firewall.enable = mkDefault false;
 
     # disable resolvconf if WSL is managing it
     networking.resolvconf.enable = mkIf config.wsl.wslConf.network.generateResolvConf false;
